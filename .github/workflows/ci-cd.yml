@@ -1,0 +1,162 @@
+# .github/workflows/ci-cd.yml
+# The Lifeline Health pipeline.
+#   Pull request to main: backend + frontend + package  (CI: is this change safe?)
+#   Push to main:         the same, then deploy to EC2  (CD: ship it)
+# All real work lives in scripts/ci/*.sh so Jenkins can run the same commands.
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Least privilege: the workflow token can only read the code.
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '26'
+
+jobs:
+  backend:
+    name: backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Throwaway PostgreSQL 16 and Redis 7 servers, just for this job.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: lifeline
+          POSTGRES_PASSWORD: lifeline
+          POSTGRES_DB: lifeline_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lifeline -d lifeline_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://lifeline:lifeline@localhost:5432/lifeline_test
+      REDIS_URL: redis://localhost:6379/0
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install, lint, migrate, seed and test
+        run: bash scripts/ci/backend.sh
+
+  frontend:
+    name: frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install, lint, test and build
+        run: bash scripts/ci/frontend.sh
+
+      - name: Save the built website
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 7
+
+  package:
+    name: package
+    needs: [backend, frontend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Download the built website
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Build the release tarball
+        run: bash scripts/ci/package.sh
+
+      - name: Save the release tarball
+        uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release/*.tar.gz
+          retention-days: 14
+
+  deploy:
+    name: deploy
+    needs: [backend, frontend, package]
+    # Only real changes on main are deployed. Pull requests stop after "package".
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # The "production" environment holds the secrets. Add a required reviewer
+    # to it in Settings > Environments to turn this into Continuous Delivery.
+    environment: production
+    # Only one deploy at a time. A newer one waits instead of cancelling a running one.
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Download the release tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+
+      - name: Write the deploy key to a file
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          printf '%s\n' "$EC2_SSH_KEY" > "$RUNNER_TEMP/deploy_key"
+          chmod 600 "$RUNNER_TEMP/deploy_key"
+
+      - name: Copy the release to EC2 and run deploy.sh
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          SSH_KEY_FILE: ${{ runner.temp }}/deploy_key
+        run: bash scripts/ci/deploy.sh
+
+      - name: Smoke test the live site
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: python3 scripts/smoke_test.py "http://$EC2_HOST"
+
+      - name: Remove the deploy key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/deploy_key"

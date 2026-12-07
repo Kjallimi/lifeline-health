@@ -1,0 +1,41 @@
+# .github/workflows/hello-actions.yml
+# Lab 2: your first workflow. It does nothing useful on purpose.
+# It shows a trigger, a job, a runner and some steps, and lets you read the logs.
+name: Hello Actions
+
+on:
+  workflow_dispatch:        # adds a "Run workflow" button on the Actions tab
+  push:
+    paths:
+      - .github/workflows/hello-actions.yml
+
+permissions:
+  contents: read
+
+jobs:
+  say-hello:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Say hello
+        run: echo "Hello from GitHub Actions, Lifeline Health!"
+
+      - name: Show where we are running
+        run: |
+          echo "Runner OS:   $RUNNER_OS"
+          echo "Repository:  $GITHUB_REPOSITORY"
+          echo "Branch:      $GITHUB_REF_NAME"
+          echo "Commit:      $GITHUB_SHA"
+          echo "Triggered by: $GITHUB_EVENT_NAME"
+
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: List the project files
+        run: ls -la
+
+      - name: Tools we already know from earlier classes
+        run: |
+          git --version
+          bash --version | head -n 1
+          python3 --version
+          node --version

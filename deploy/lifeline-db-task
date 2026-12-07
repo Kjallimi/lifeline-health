@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# lifeline-db-task: runs ONE database script (migrate or seed) from ONE release.
+# setup-ec2.sh installs it as /usr/local/bin/lifeline-db-task, owned by root.
+# deploy.sh calls it as the app user:
+#   sudo -u lifeline /usr/local/bin/lifeline-db-task /opt/lifeline/releases/20261129140602 migrate
+#
+# Why a separate script? The sudo rule can then name one fixed program with
+# no wildcards. Ubuntu 26.04's sudo (sudo-rs) refuses wildcards in arguments,
+# so the checks live here instead. Exit code 2 means "refused".
+set -euo pipefail
+
+RELEASE="${1:-}"
+TASK="${2:-}"
+
+if [[ ! "$RELEASE" =~ ^/opt/lifeline/releases/[0-9]{14}$ ]]; then
+  echo "lifeline-db-task: not a release folder: $RELEASE" >&2
+  exit 2
+fi
+if [[ "$TASK" != "migrate" && "$TASK" != "seed" ]]; then
+  echo "lifeline-db-task: task must be migrate or seed" >&2
+  exit 2
+fi
+
+exec /usr/bin/node --env-file=/etc/lifeline/lifeline.env "$RELEASE/backend/scripts/$TASK.js"

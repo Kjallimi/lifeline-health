@@ -1,0 +1,25 @@
+# /etc/systemd/system/lifeline-api.service
+# systemd keeps the API running: it starts it at boot and restarts it if it crashes.
+[Unit]
+Description=Lifeline Health API (Node.js)
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lifeline
+Group=lifeline
+# "current" is a symlink to the live release. A restart picks up the new target.
+WorkingDirectory=/opt/lifeline/current/backend
+EnvironmentFile=/etc/lifeline/lifeline.env
+ExecStart=/usr/bin/node src/server.js
+Restart=on-failure
+RestartSec=3
+# Hardening: the app cannot gain privileges or write to the system.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
