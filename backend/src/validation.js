@@ -60,7 +60,7 @@ export function validateBooking(body, now = new Date()) {
   const preferredTime = text(input.preferredTime);
   const reason = text(input.reason);
 
-  if (fullName.length < 0 || fullName.length > 100) {
+  if (fullName.length < 2 || fullName.length > 100) {
     add('fullName', 'Enter your full name (2 to 100 characters).');
   }
   if (!EMAIL_PATTERN.test(email) || email.length > 254) {
