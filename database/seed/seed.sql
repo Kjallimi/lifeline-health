@@ -28,7 +28,7 @@ INSERT INTO doctors (slug, full_name, specialty, clinic_id, years_experience, la
 SELECT d.slug, d.full_name, d.specialty, c.id, d.years_experience, d.languages, d.bio
 FROM (VALUES
   ('adaeze-okafor', 'Dr Adaeze Okafor', 'General Practice', 'lagos', 12, 'English, Igbo',
-   'Family doctor focused on preventive care and long-term health plans.'),
+   'Family doctor who loves helping patients build healthy routines.'),
   ('tunde-bakare', 'Dr Tunde Bakare', 'Cardiology', 'lagos', 18, 'English, Yoruba',
    'Heart specialist with a calm, step-by-step approach to explaining results.'),
   ('funmi-adeyemi', 'Dr Funmi Adeyemi', 'Paediatrics', 'lagos', 9, 'English, Yoruba',
