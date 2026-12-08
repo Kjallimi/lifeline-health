@@ -106,4 +106,3 @@ export function validateBooking(body, now = new Date()) {
     },
   };
 }
-
