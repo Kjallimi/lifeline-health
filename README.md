@@ -34,8 +34,10 @@ Replace `YOUR-GITHUB-USERNAME` in the badge above with your own GitHub username.
 19. [Security notes](#security-notes)
 20. [Class exercises](#class-exercises)
 21. [Glossary](#glossary)
-22. [What is coming next](#what-is-coming-next)
-23. [Disclaimer](#disclaimer)
+22. [Run the pipeline in Jenkins](#run-the-pipeline-in-jenkins)
+23. [Run it with Docker](#run-it-with-docker)
+24. [What is coming next](#what-is-coming-next)
+25. [Disclaimer](#disclaimer)
 
 ---
 
@@ -128,7 +130,7 @@ flowchart TD
 | Smoke test | `scripts/smoke_test.py` | pushes to `main` only |
 
 All real work lives in shell scripts and npm scripts. The workflow file only decides
-**when** to run them. Next week Jenkins will run the exact same scripts.
+**when** to run them. The `Jenkinsfile` runs the exact same scripts from Jenkins.
 
 There is also a tiny first workflow, `.github/workflows/hello-actions.yml`, for Lab 2 of the lab guide. Open the
 **Actions** tab, choose **Hello Actions**, then **Run workflow**.
@@ -275,8 +277,13 @@ lifeline-health/
 ├── database/
 │   ├── migrations/            Numbered SQL files, run once each, in order
 │   └── seed/seed.sql          3 clinics and 12 fictional doctors (safe to re-run)
+├── docker/
+│   └── nginx.conf             nginx inside the web container
+├── jenkins/
+│   └── hello.Jenkinsfile      Class 9 Lab 3: your first Jenkins pipeline
 ├── deploy/
 │   ├── setup-ec2.sh           One-time server setup
+│   ├── setup-jenkins.sh       One-time build tools setup on the Jenkins server
 │   ├── deploy.sh              Runs on the server for every release
 │   ├── nginx/                 nginx site and security headers
 │   └── systemd/               lifeline-api.service
@@ -287,6 +294,11 @@ lifeline-health/
 ├── docs/
 │   ├── break-and-fix.md       Three safe class exercises
 │   └── screenshots/
+├── Jenkinsfile                The same pipeline for Jenkins (Class 9)
+├── api.Dockerfile             The API as a Docker image (Class 10)
+├── web.Dockerfile             The website as a Docker image, multi-stage (Class 10)
+├── compose.yaml               The whole stack with Docker Compose (Class 10)
+├── .dockerignore              Files Docker never copies into an image
 ├── .env.example               Copy to .env for local development
 ├── LICENSE                    MIT
 └── README.md
@@ -787,10 +799,64 @@ See **[docs/break-and-fix.md](docs/break-and-fix.md)** for three safe exercises:
 
 ---
 
+## Run the pipeline in Jenkins
+
+Class 9 builds the same pipeline in Jenkins, on a Jenkins server inside AWS. Follow the Jenkins lab guide; this is the short version.
+
+| File | What it is |
+| --- | --- |
+| `Jenkinsfile` | The declarative pipeline: Tools, Checks (Backend and Frontend in parallel), Package, Deploy, Smoke test |
+| `jenkins/hello.Jenkinsfile` | Lab 3: a two-stage first pipeline to paste into a Pipeline job |
+| `deploy/setup-jenkins.sh` | One-time setup of the build tools on the Jenkins server: Node.js 26, PostgreSQL 16, Redis 7, Python 3 and a `lifeline_test` database |
+
+Jenkins needs two credentials (**Manage Jenkins > Credentials > System > Global credentials > Add Credentials**):
+
+| ID | Kind | Value |
+| --- | --- | --- |
+| `lifeline-deploy-key` | SSH Username with private key | Username `deployer`, private key from `~/.ssh/lifeline_deploy` |
+| `lifeline-ec2-host` | Secret text | The **private** IPv4 address of the `lifeline-health` instance |
+
+Because Jenkins deploys from inside the VPC, the app server's security group can allow SSH (22) only from the Jenkins server's security group instead of from anywhere.
+
+| GitHub Actions | Jenkins |
+| --- | --- |
+| `.github/workflows/ci-cd.yml` | `Jenkinsfile` |
+| `on: push` | `triggers { pollSCM(...) }` |
+| jobs `backend` and `frontend` side by side | `parallel { stage('Backend') ... stage('Frontend') ... }` |
+| `upload-artifact` | `archiveArtifacts` |
+| `if:` | `when { ... }` |
+| Environment secrets | Jenkins credentials with `withCredentials` |
+| `concurrency` | `options { disableConcurrentBuilds() }` |
+| Required reviewers | an `input` step |
+
+---
+
+## Run it with Docker
+
+Class 10 (Docker Fundamentals) packages Lifeline Health into containers. Follow the Docker lab guide; this is the short version.
+
+| File | What it is |
+| --- | --- |
+| `api.Dockerfile` | The API image: Node.js 26 on Alpine, production packages only, runs as the `node` user, with a health check |
+| `web.Dockerfile` | The website image, a multi-stage build: Node.js builds the React site, nginx serves it |
+| `docker/nginx.conf` | nginx inside the `web` container: serves the site and passes `/api/` to the container named `api` |
+| `.dockerignore` | What never goes into an image: `node_modules`, `.git`, `.env`, keys |
+| `compose.yaml` | The whole stack (db, cache, api, web) with one command |
+
+```bash
+docker compose up -d --build
+docker compose run --rm api node backend/scripts/migrate.js
+docker compose run --rm api node backend/scripts/seed.js
+curl http://localhost/api/health
+```
+
+---
+
 ## What is coming next
 
-- **Next week: Jenkins.** We will run the same `scripts/ci/*.sh` files from a Jenkins pipeline.
-- Then Docker, Kubernetes, Helm, Terraform, monitoring with Prometheus, Grafana and ELK/EFK, DevSecOps and GitOps. The four parts (frontend, backend, PostgreSQL and Redis) will each become their own container.
+- **Class 9: Jenkins.** The `Jenkinsfile` in the project root runs the same `scripts/ci/*.sh` files from Jenkins. See [Run the pipeline in Jenkins](#run-the-pipeline-in-jenkins).
+- **Class 10: Docker.** The four parts (frontend, backend, PostgreSQL and Redis) each run in their own container. See [Run it with Docker](#run-it-with-docker).
+- Then Kubernetes, Helm, Terraform, monitoring with Prometheus, Grafana and ELK/EFK, DevSecOps and GitOps.
 
 Because every setting comes from environment variables and every stage is a plain script,
 this project moves into containers later with very few changes.

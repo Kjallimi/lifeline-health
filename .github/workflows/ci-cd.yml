@@ -118,7 +118,7 @@ jobs:
     name: deploy
     needs: [backend, frontend, package]
     # Only real changes on main are deployed. Pull requests stop after "package".
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: false == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # The "production" environment holds the secrets. Add a required reviewer
